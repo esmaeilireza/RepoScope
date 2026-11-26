@@ -25,7 +25,7 @@ description: "Task list for fixing package.json duplication and aligning TypeScr
 
 **Purpose**: Project initialization and basic structure
 
-- [X] T001 [P] Verify project root is correct: `D:\Machine learning\NEXT.JS RepoScope\my-reposcope-app`
+- [X] T001 [P] Verify project root is correct: `<PROJECT_ROOT>`
 - [X] T002 [P] Read current package.json to confirm no EJSONPARSE duplication exists
 - [X] T003 [P] Read roadmap.md Week 1 for authoritative fix procedure reference
 

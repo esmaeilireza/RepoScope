@@ -8,7 +8,7 @@
 ## Prerequisites
 
 - Node.js installed (compatible with project engine requirements)
-- Repository checked out at root directory: `D:\Machine learning\NEXT.JS RepoScope\my-reposcope-app`
+- Repository checked out at root directory: `<PROJECT_ROOT>`
 - Appropriate permissions to modify `package.json` and TypeScript emitter files within project root
 - `npm` available in PATH
 

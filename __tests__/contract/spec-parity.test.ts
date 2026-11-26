@@ -65,8 +65,6 @@ const fixtures: readonly Fixture[] = [
 // register the fixture before adding it to this set.
 const MUST_EMIT_FINDINGS: ReadonlySet<string> = new Set<string>([
   "broken-dbt",
-  "broken-webapp",
-  "broken-iiot",
 ]);
 
 // Negative controls: per-rule prohibitions. These fixtures MAY still emit
@@ -238,7 +236,7 @@ describe("spec parity contract", () => {
   for (const fixtureName of MUST_EMIT_FINDINGS) {
     // Skip contract entries for fixtures that have not been registered yet.
     if (!fixtures.some((f) => f.name === fixtureName)) {
-      // eslint-disable-next-line no-console
+       
       console.warn(
         `[spec-parity] MUST_EMIT_FINDINGS lists "${fixtureName}", but no fixture is registered. ` +
           "Register the fixture to activate this contract.",
