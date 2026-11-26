@@ -106,26 +106,24 @@ export type DataOpsFindingId =
   | "dataops-doc-001";
 
 /**
- * ⚠️  ORPHAN EMITTERS — QUARANTINE TYPE, NOT A PERMANENT HOME.
+ * ⚠️  ORPHAN EMITTERS — SUPPRESSED (Week 1 Fix).
  *
- * These rule IDs are still emitted by lib/dataops-audit.ts but have no
- * corresponding `id:` in docs/specs/dataops.yaml. They violate the
- * YAML↔TS parity contract called out in the Week-1 constraint.
+ * The following orphan emitters have been suppressed per Constitution Principle V:
+ *   - dataops-004 (category: data_leak) — emitter removed from lib/dataops-audit.ts
+ *   - dataops-006 (category: notebook_hygiene) — emitter removed from lib/dataops-audit.ts
  *
- * Resolution required before v3.1 (pick one per ID):
- *   - dataops-004 (category: data_leak)
- *       → add a `dataops-data-leak-001` rule to dataops.yaml, OR
- *       → remove the emitter from lib/dataops-audit.ts, OR
- *       → fold into a cross-profile rule in docs/specs/cross.yaml.
- *   - dataops-006 (category: notebook_hygiene)
- *       → add a `dataops-notebook-001` rule to dataops.yaml, OR
- *       → remove the emitter from lib/dataops-audit.ts.
+ * Both had no corresponding `id:` in docs/specs/dataops.yaml and violated the
+ * YAML↔TS parity contract. They are now typed as `never` to prevent any new
+ * ungrounded DataOps IDs from being introduced.
  *
- * Surfaced as a distinct union (rather than inline string literals on the
- * emitter) so TypeScript rejects any *new* ungrounded DataOps IDs while the
- * two known debt items stay visible in a single grep-able location.
+ * To re-enable: add corresponding YAML rules (e.g., dataops-data-leak-001,
+ * dataops-notebook-001) to docs/specs/dataops.yaml, then restore emitters
+ * in lib/dataops-audit.ts and update this type.
  */
-export type DataOpsOrphanFindingId = "dataops-004" | "dataops-006";
+// All orphan emitters have been suppressed per Constitution Principle V.
+  // dataops-004 (data_leak) and dataops-006 (notebook_hygiene) removed.
+  // Re-add when corresponding YAML rules are spec'd in docs/specs/dataops.yaml.
+  export type DataOpsOrphanFindingId = never;
 
 // ─── Rule schema ─────────────────────────────────────────────────────────
 export type RuleCheckType =

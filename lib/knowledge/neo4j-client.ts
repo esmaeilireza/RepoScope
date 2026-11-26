@@ -20,7 +20,7 @@ export function groundRule(ruleId: string): GroundingRecord[] {
   // Use spawnSync for more reliable execution on Windows
   const result = spawnSync('python', [scriptPath, ruleId], {
     encoding: 'utf-8',
-    timeout: 10000,
+    timeout: 30000,
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });

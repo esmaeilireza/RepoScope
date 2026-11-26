@@ -44,10 +44,9 @@ interface KnownIds {
   readonly active: ReadonlySet<string>;
 }
 
-const isWindows = process.platform === "win32";
-
 const repoRoot = path.resolve(__dirname, "..");
 const specsPath = path.join(repoRoot, "public", "knowledge", "specs.json");
+const auditScriptPath = path.join(repoRoot, "scripts", "reposcope-audit.ts");
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -145,7 +144,11 @@ function collectKnownIds(specs: Specs): KnownIds {
   return { all, active };
 }
 
-function parseCliFindings(stdout: string): Finding[] {
+// STRICT parser. The CLI is now invoked directly via `node --import tsx` and
+// its stdout contract is "exactly the JSON payload". Any npm banner prefix,
+// trailing timing line, or other non-JSON garbage must fail here — so that a
+// contract breach surfaces at the source instead of being sliced away.
+export function parseCliFindings(stdout: string): Finding[] {
   const trimmed = stdout.trim();
 
   if (!trimmed) {
@@ -155,14 +158,12 @@ function parseCliFindings(stdout: string): Finding[] {
   let payload: unknown;
 
   try {
-    // Direct parse. The CLI is strictly required to pipe logs to stderr
-    // and only emit the JSON payload to stdout when --json is passed.
     payload = JSON.parse(trimmed);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(
       `RepoScope CLI stdout was not valid JSON: ${message}\n` +
-        `stdout preview:\n${trimmed.slice(0, 1000)}`,
+        `stdout preview (first 1000 chars):\n${trimmed.slice(0, 1000)}`,
     );
   }
 
@@ -190,12 +191,18 @@ function runCliJson(repoPath: string, profiles: readonly string[]): Finding[] {
   // comma-containing value.
   const profileArgs = profiles.flatMap((profile) => ["--profile", profile]);
 
+  // Invoke the TS entrypoint directly via node + tsx. This avoids two
+  // problems that the old `npm run reposcope -- …` wrapper caused:
+  //   1) Passing args with `shell: true` triggers DEP0190 (Node 22+).
+  //   2) npm prepends a banner to stdout, which forced the parser to slice
+  //      from the first '{' to the last '}' and silently tolerate garbage.
+  // With no shell there is also no Windows `.cmd`-shim ENOENT to work around.
   const result = spawnSync(
-    "pnpm",
+    process.execPath,
     [
-      "run",
-      "reposcope",
-      "--",
+      "--import",
+      "tsx",
+      auditScriptPath,
       "--repo",
       repoPath,
       ...profileArgs,
@@ -204,11 +211,9 @@ function runCliJson(repoPath: string, profiles: readonly string[]): Finding[] {
     {
       cwd: repoRoot,
       encoding: "utf8",
-      // `.cmd` shims (pnpm.cmd on Windows) require shell execution. Without
-      // this, spawnSync throws ENOENT even when the binary exists on PATH.
-      shell: isWindows,
+      shell: false,
       maxBuffer: 20 * 1024 * 1024,
-    }
+    },
   );
 
   if (result.error) {
@@ -287,13 +292,24 @@ function main(): void {
   );
 }
 
-// Wrap main() so a thrown parse / spawn / IO error produces a clean one-line
-// message in CI logs instead of an unhandled-rejection stack trace. Exit code
-// stays 1 either way; only the readability of the failure changes.
-try {
-  main();
-} catch (error) {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`check-spec-parity failed: ${message}`);
-  process.exit(1);
+// Only run main() when this file is the entrypoint. Tests import
+// `parseCliFindings` from here; argv[1] is Jest's binary in that case, so
+// main() is skipped. Without this guard, importing the module would trip
+// "--repo is required" and process.exit(1) before the test could run.
+function shouldRunMain(): boolean {
+  const entry = process.argv[1];
+  if (typeof entry !== "string") return false;
+  return /(^|[\\/])check-spec-parity\.(ts|js|mjs|cjs)$/.test(entry);
+}
+
+if (shouldRunMain()) {
+  // Wrap main() so a thrown parse / spawn / IO error produces a clean
+  // one-line message in CI logs instead of an unhandled-rejection stack trace.
+  try {
+    main();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`check-spec-parity failed: ${message}`);
+    process.exit(1);
+  }
 }

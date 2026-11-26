@@ -73,61 +73,60 @@ export function auditDataOpsRepository(
 ): DataOpsAuditReport {
   const checks: DataOpsCheckResult[] = [];
 
-  // ─── 1. Data leak (dataops-004 — QUARANTINED, see lib/types.ts) ───
-  // NOTE: `dataops-004` has no spec rule in docs/specs/dataops.yaml yet.
-  // It is typed as DataOpsOrphanFindingId so this emitter cannot silently
-  // spread. Resolve by adding the rule to dataops.yaml OR removing the
-  // emitter. Do not rename it to a canonical ID without adding the rule.
-  const unmanagedDataFiles = treeItems.filter((item) => {
-    if (item.type !== 'blob') return false;
-    const lowerPath = item.path.toLowerCase();
-    const hasDataExt = RAW_DATA_EXTENSIONS.some((ext) => lowerPath.endsWith(ext));
-    const isLarge = (item.size ?? 0) > MAX_RECOMMENDED_BLOB_SIZE;
-    return hasDataExt || isLarge;
-  });
-
-  const hasDvcOrGitLfs = treeItems.some(
-    (item) =>
-      item.path.endsWith('.dvc') ||
-      item.path === '.gitattributes' ||
-      item.path === 'dvc.yaml'
-  );
-
-  if (unmanagedDataFiles.length > 0) {
-    if (!hasDvcOrGitLfs) {
-      checks.push({
-        ruleId: 'dataops-004',
-        category: 'data_leak',
-        status: 'fail',
-        title: 'Untracked Large / Raw Datasets Found',
-        message: `Found ${unmanagedDataFiles.length} data file(s) tracked in Git without DVC or Git LFS.`,
-        affectedFiles: unmanagedDataFiles.map((f) => f.path).slice(0, 10),
-        recommendation:
-          'Track large datasets with DVC or Git-LFS and add raw data directories to .gitignore.',
-      });
-    } else {
-      checks.push({
-        ruleId: 'dataops-004',
-        category: 'data_leak',
-        status: 'warn',
-        title: 'Data Files Detected (Versioning Tools Present)',
-        message: 'Dataset files detected alongside DVC/LFS configurations. Verify .gitignore patterns.',
-        affectedFiles: unmanagedDataFiles.map((f) => f.path).slice(0, 5),
-        recommendation:
-          'Ensure all binary and tabular datasets are purely managed by pointers and not raw Git blobs.',
-      });
-    }
-  } else {
-    checks.push({
-      ruleId: 'dataops-004',
-      category: 'data_leak',
-      status: 'pass',
-      title: 'No Raw Data Blobs Detected',
-      message: 'Repository tree is free from unmanaged raw tabular/binary datasets.',
-      recommendation:
-        'Keep maintaining strict .gitignore policies for generated data artifacts.',
-    });
-  }
+  // ─── 1. Data leak (dataops-004 — SUPPRESSED) ───
+  // SUPPRESSED: No active YAML rule per Constitution Principle V.
+  // Re-enable when dataops-data-leak-001 is spec'd in docs/specs/dataops.yaml.
+  // The following block is intentionally disabled to maintain rule-ID parity.
+  // const unmanagedDataFiles = treeItems.filter((item) => {
+  //   if (item.type !== 'blob') return false;
+  //   const lowerPath = item.path.toLowerCase();
+  //   const hasDataExt = RAW_DATA_EXTENSIONS.some((ext) => lowerPath.endsWith(ext));
+  //   const isLarge = (item.size ?? 0) > MAX_RECOMMENDED_BLOB_SIZE;
+  //   return hasDataExt || isLarge;
+  // });
+  //
+  // const hasDvcOrGitLfs = treeItems.some(
+  //   (item) =>
+  //     item.path.endsWith('.dvc') ||
+  //     item.path === '.gitattributes' ||
+  //     item.path === 'dvc.yaml'
+  // );
+  //
+  // if (unmanagedDataFiles.length > 0) {
+  //   if (!hasDvcOrGitLfs) {
+  //     checks.push({
+  //       ruleId: 'dataops-004',
+  //       category: 'data_leak',
+  //       status: 'fail',
+  //       title: 'Untracked Large / Raw Datasets Found',
+  //       message: `Found ${unmanagedDataFiles.length} data file(s) tracked in Git without DVC or Git LFS.`,
+  //       affectedFiles: unmanagedDataFiles.map((f) => f.path).slice(0, 10),
+  //       recommendation:
+  //         'Track large datasets with DVC or Git-LFS and add raw data directories to .gitignore.',
+  //     });
+  //   } else {
+  //     checks.push({
+  //       ruleId: 'dataops-004',
+  //       category: 'data_leak',
+  //       status: 'warn',
+  //       title: 'Data Files Detected (Versioning Tools Present)',
+  //       message: 'Dataset files detected alongside DVC/LFS configurations. Verify .gitignore patterns.',
+  //       affectedFiles: unmanagedDataFiles.map((f) => f.path).slice(0, 5),
+  //       recommendation:
+  //         'Ensure all binary and tabular datasets are purely managed by pointers and not raw Git blobs.',
+  //     });
+  //   }
+  // } else {
+  //   checks.push({
+  //     ruleId: 'dataops-004',
+  //     category: 'data_leak',
+  //     status: 'pass',
+  //     title: 'No Raw Data Blobs Detected',
+  //     message: 'Repository tree is free from unmanaged raw tabular/binary datasets.',
+  //     recommendation:
+  //       'Keep maintaining strict .gitignore policies for generated data artifacts.',
+  //   });
+  // }
 
   // ─── 2. Environment parity (dataops-env-003) ───
   // CANONICAL PARITY FIX (v3.0.6): was `dataops-atwal-003`.
@@ -181,64 +180,65 @@ export function auditDataOpsRepository(
     });
   }
 
-  // ─── 3. Notebook hygiene (dataops-006 — QUARANTINED, see lib/types.ts) ───
-  // NOTE: `dataops-006` also has no spec rule in docs/specs/dataops.yaml yet.
-  // Same resolution path as dataops-004 above.
-  const notebookFiles = treeItems.filter((i) => i.path.endsWith('.ipynb'));
-
-  if (notebookFiles.length > 0) {
-    let outOfOrderCount = 0;
-    let heavyOutputCount = 0;
-
-    if (fileContents) {
-      for (const [, content] of Object.entries(fileContents)) {
-        // Only attempt to parse files that look like notebooks.
-        try {
-          const nbJson = JSON.parse(content);
-          const cells = nbJson.cells || [];
-          let lastExecutionCount = 0;
-
-          for (const cell of cells) {
-            if (cell.cell_type === 'code') {
-              const execCount = cell.execution_count;
-              if (execCount !== null && execCount !== undefined) {
-                if (execCount < lastExecutionCount) outOfOrderCount++;
-                lastExecutionCount = execCount;
-              }
-              if (cell.outputs && JSON.stringify(cell.outputs).length > 200 * 1024) {
-                heavyOutputCount++;
-              }
-            }
-          }
-        } catch {
-          /* not a notebook or malformed — skip */
-        }
-      }
-    }
-
-    if (outOfOrderCount > 0 || heavyOutputCount > 0) {
-      checks.push({
-        ruleId: 'dataops-006',
-        category: 'notebook_hygiene',
-        status: 'warn',
-        title: 'Jupyter Notebook Hygiene Issues',
-        message: `Detected ${outOfOrderCount} out-of-order executions and ${heavyOutputCount} bloated output cells in analyzed notebooks.`,
-        affectedFiles: notebookFiles.map((n) => n.path),
-        recommendation:
-          'Clear notebook outputs or use `nbstripout` / `pre-commit` hooks before committing notebooks.',
-      });
-    } else {
-      checks.push({
-        ruleId: 'dataops-006',
-        category: 'notebook_hygiene',
-        status: 'pass',
-        title: 'Jupyter Notebooks Clean',
-        message: `${notebookFiles.length} notebook(s) tracked with structured/clean execution status.`,
-        recommendation:
-          'Maintain automated checks with `nbconvert --execute` in CI pipelines.',
-      });
-    }
-  }
+  // ─── 3. Notebook hygiene (dataops-006 — SUPPRESSED) ───
+  // SUPPRESSED: No active YAML rule per Constitution Principle V.
+  // Re-enable when dataops-notebook-001 is spec'd in docs/specs/dataops.yaml.
+  // The following block is intentionally disabled to maintain rule-ID parity.
+  // const notebookFiles = treeItems.filter((i) => i.path.endsWith('.ipynb'));
+  //
+  // if (notebookFiles.length > 0) {
+  //   let outOfOrderCount = 0;
+  //   let heavyOutputCount = 0;
+  //
+  //   if (fileContents) {
+  //     for (const [, content] of Object.entries(fileContents)) {
+  //       // Only attempt to parse files that look like notebooks.
+  //       try {
+  //         const nbJson = JSON.parse(content);
+  //         const cells = nbJson.cells || [];
+  //         let lastExecutionCount = 0;
+  //
+  //         for (const cell of cells) {
+  //           if (cell.cell_type === 'code') {
+  //             const execCount = cell.execution_count;
+  //             if (execCount !== null && execCount !== undefined) {
+  //               if (execCount < lastExecutionCount) outOfOrderCount++;
+  //               lastExecutionCount = execCount;
+  //             }
+  //             if (cell.outputs && JSON.stringify(cell.outputs).length > 200 * 1024) {
+  //               heavyOutputCount++;
+  //             }
+  //           }
+  //         }
+  //       } catch {
+  //         /* not a notebook or malformed — skip */
+  //       }
+  //     }
+  //   }
+  //
+  //   if (outOfOrderCount > 0 || heavyOutputCount > 0) {
+  //     checks.push({
+  //       ruleId: 'dataops-006',
+  //       category: 'notebook_hygiene',
+  //       status: 'warn',
+  //       title: 'Jupyter Notebook Hygiene Issues',
+  //       message: `Detected ${outOfOrderCount} out-of-order executions and ${heavyOutputCount} bloated output cells in analyzed notebooks.`,
+  //       affectedFiles: notebookFiles.map((n) => n.path),
+  //       recommendation:
+  //         'Clear notebook outputs or use `nbstripout` / `pre-commit` hooks before committing notebooks.',
+  //     });
+  //   } else {
+  //     checks.push({
+  //       ruleId: 'dataops-006',
+  //       category: 'notebook_hygiene',
+  //       status: 'pass',
+  //       title: 'Jupyter Notebooks Clean',
+  //       message: `${notebookFiles.length} notebook(s) tracked with structured/clean execution status.`,
+  //       recommendation:
+  //         'Maintain automated checks with `nbconvert --execute` in CI pipelines.',
+  //     });
+  //   }
+  // }
 
   // ─── 4. Streaming schema IDL (dataops-stream-001) ───
   // CANONICAL PARITY FIX (v3.0.6): was `dataops-kleppmann-002`.

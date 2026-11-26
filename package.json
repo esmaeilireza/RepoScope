@@ -12,7 +12,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "NODE_OPTIONS='--no-warnings=DeprecationWarning' jest --passWithNoTests",
+    "test": "jest --passWithNoTests",
     "sbom": "node scripts/generate-sbom.mjs",
     "reposcope": "tsx scripts/reposcope-audit.ts",
     "audit:self": "tsx scripts/reposcope-audit.ts --repo . --strict",
@@ -37,7 +37,7 @@
     "semantic:calibrate": "tsx scripts/semantic-calibrate.ts",
     "semantic:clear-cache": "tsx scripts/semantic-reset-cache.ts",
     "semantic:debug": "tsx scripts/semantic-debug.ts",
-    "check:spec-parity": "NODE_OPTIONS='--no-warnings=DeprecationWarning' jest --runInBand --testPathPattern contract/spec-parity",
+    "check:spec-parity": "tsx scripts/check-spec-parity.ts",
     "check:spec-parity:cli": "tsx scripts/check-spec-parity.ts --repo __tests__/broken-dbt --profile dataops",
     "readme:status": "python scripts/readme_status.py",
     "readme:check": "python scripts/readme_status.py --check"
@@ -100,5 +100,6 @@
       "js-yaml": "^4.1.0",
       "zod": "^4.6.6"
     }
-  }
+  },
+  "test": "jest --passWithNoTests"
 }
