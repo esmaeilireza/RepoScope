@@ -252,3 +252,10 @@ reposcope.config.json
 readme_hardening.log
 *.bak-*
 scripts/neo4j.bat
+
+.claude/
+.cline/
+.clinerules/
+.context-mem/
+.context-mem.json
+.mcp.json

@@ -1,0 +1,19 @@
+# docs/notes/_mapping.yaml
+# Maps canonical book titles to their synthesized note files and section headings.
+# Used by scripts/kg/ingest_markdown.py (Phase 3) to bind Chunk nodes to Book/Concept.
+# Strict IP boundary: no copyrighted text is stored here; only file paths and heading anchors.
+
+books:
+  "The Data Warehouse Toolkit":
+    id: data-warehouse-toolkit
+    concepts:
+      surrogate-keys:
+        files: [docs/notes/dataops/the-data-warehouse-toolkit.md]
+        headings: ["11. Suggested YAML fragment"]
+
+  "Designing Data-Intensive Applications":
+    id: designing-data-intensive-applications
+    concepts:
+      schema-evolution:
+        files: [docs/notes/dataops/designing-data-intensive-applications.md]
+        headings: ["11. Suggested YAML fragment"]

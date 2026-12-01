@@ -53,7 +53,7 @@
 #   - PARITY AUDIT: Ran the deterministic migration script that rewrites legacy aliases
 #     (dataops-kimball-ast-001, dataops-kimball-sem-001, dataops-atwal-001..003,
 #      dataops-kleppmann-001..003) to the canonical set. No matches were found in this
-#     file — every active rule already carries a canonical ID. Migration is a documented
+#     file â€” every active rule already carries a canonical ID. Migration is a documented
 #     no-op against this spec.
 #   - The three reported-but-ungrounded IDs (`dataops-atwal-003`,
 #     `dataops-kleppmann-002`, `dataops-kleppmann-003`) were located in
@@ -403,10 +403,10 @@ rules:
         concept: "schema-evolution-and-encoding"
     checks:
       # Migrated from draft `path_glob:` brace-expansion to the engine-recognized
-      # `file_exists` + `paths` + `match_mode: any` shape. The native intent
-      # (fire only when streaming topics are actually referenced) requires
-      # `conjunctive_check` and is approximated here as "no schema IDL file exists
-      # anywhere." The composite upgrade is tracked for a future engine version.
+      # `file_exists` + `paths` + `match_mode: any` shape. The YAML check only tests
+      # for schema IDL files. The TypeScript emitter (lib/dataops-audit.ts) additionally
+      # fires only when streaming evidence (kafka/kinesis/pubsub paths) exists.
+      # A full conjunctive_check in the engine is tracked for a future version.
       - type: file_exists
         paths:
           - "schemas/**/*.proto"

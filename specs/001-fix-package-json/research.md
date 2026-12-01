@@ -125,7 +125,7 @@ The project has external interfaces that need documentation:
 - Appropriate permissions to modify package.json and TypeScript emitter files
 
 **Setup commands**:
-1. `cd D:/Machine\ learning/NEXT.JS\ RepoScope/my-reposcope-app`
+1. `cd <PROJECT_ROOT>`
 2. Verify package.json parses cleanly: `node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"` → should output "package.json OK"
 3. If package.json has duplication: delete the trailing duplicate `}` and `{` block
 4. Add the check:spec-parity script if missing: `"check:spec-parity": "tsx scripts/check-spec-parity.ts"` to the `"scripts"` block

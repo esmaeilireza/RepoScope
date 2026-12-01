@@ -68,7 +68,7 @@ const MUST_EMIT_FINDINGS: ReadonlySet<string> = new Set<string>([
 ]);
 
 // Negative controls: per-rule prohibitions. These fixtures MAY still emit
-// other findings — this is not a "zero findings" gate.
+// other findings. This is not a "zero findings" gate.
 const MUST_NOT_EMIT: ReadonlyMap<string, readonly string[]> = new Map<
   string,
   readonly string[]
@@ -164,8 +164,11 @@ function parseCliFindings(stdout: string, stderr: string): Finding[] {
 }
 
 function runCliJson(repoPath: string, profile: string): Finding[] {
+  // Direct node + tsx loader. Using process.execPath avoids npx and shell
+  // resolution entirely, which sidesteps DEP0190 (args to spawn with
+  // shell: true) and works uniformly on Windows, macOS, and Linux.
   const args = [
-    "--no-install",
+    "--import",
     "tsx",
     "scripts/reposcope-audit.ts",
     "--repo",
@@ -175,10 +178,10 @@ function runCliJson(repoPath: string, profile: string): Finding[] {
     "--json",
   ];
 
-  const result = spawnSync("npx", args, {
+  const result = spawnSync(process.execPath, args, {
     cwd: repoRoot,
     encoding: "utf8",
-    shell: process.platform === "win32",
+    shell: false,
     maxBuffer: 20 * 1024 * 1024,
   });
 
@@ -236,7 +239,6 @@ describe("spec parity contract", () => {
   for (const fixtureName of MUST_EMIT_FINDINGS) {
     // Skip contract entries for fixtures that have not been registered yet.
     if (!fixtures.some((f) => f.name === fixtureName)) {
-       
       console.warn(
         `[spec-parity] MUST_EMIT_FINDINGS lists "${fixtureName}", but no fixture is registered. ` +
           "Register the fixture to activate this contract.",

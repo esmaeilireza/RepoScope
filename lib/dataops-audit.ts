@@ -246,6 +246,12 @@ export function auditDataOpsRepository(
   // file-presence check for Avro/Protobuf/Thrift under schemas/ or events/.
   // It does not attempt semantic backward/forward compatibility analysis —
   // that is noted as a limitation in docs/methodology.md.
+  //
+  // Applicability gate (v3.0.7): the rule only applies when the repo shows
+  // path-based streaming evidence. A batch-only repo with no Kafka/Kinesis/
+  // PubSub/streaming artifacts must not be failed for missing IDL it never
+  // needed. Evidence is path-only because the tree listing carries no file
+  // contents, so this is a heuristic, not a detection.
   const hasSchemaIdl = treeItems.some((item) => {
     if (item.type !== 'blob') return false;
     const p = item.path.toLowerCase();
@@ -254,20 +260,32 @@ export function auditDataOpsRepository(
     return p.endsWith('.proto') || p.endsWith('.avsc') || p.endsWith('.thrift');
   });
 
+  // Streaming evidence is path-based only (tree has no file contents).
+  const streamingPathRe = /(^|[\/_.-])(kafka|kinesis|pubsub|pub-sub|streaming|event-?bus)([\/_.-]|$)/;
+  const hasStreamingEvidence = treeItems.some((item) =>
+    streamingPathRe.test(item.path.toLowerCase()),
+  );
+
+  const streamStatus = hasSchemaIdl || !hasStreamingEvidence ? 'pass' : 'fail';
+
   checks.push({
     ruleId: 'dataops-stream-001',
     category: 'schema_management',
-    status: hasSchemaIdl ? 'pass' : 'fail',
+    status: streamStatus,
     title: hasSchemaIdl
       ? 'Streaming schema IDL present'
-      : 'No schema IDL for streaming events',
+      : hasStreamingEvidence
+        ? 'No schema IDL for streaming events'
+        : 'No streaming evidence detected',
     message: hasSchemaIdl
       ? 'Explicit schema definitions found under schemas/ or events/.'
-      : 'Streaming pipelines without schema IDL are vulnerable to unannounced breaking changes.',
-    affectedFiles: treeItems
-      .filter((i) => i.type === 'blob' && i.path.endsWith('.py') && i.path.includes('/'))
-      .map((i) => i.path)
-      .slice(0, 3),
+      : hasStreamingEvidence
+        ? 'Streaming pipelines without schema IDL are vulnerable to unannounced breaking changes.'
+        : 'No streaming artifacts found by path; schema IDL check not applicable.',
+    affectedFiles: hasStreamingEvidence && !hasSchemaIdl
+      ? treeItems.filter((i) => i.type === 'blob' && streamingPathRe.test(i.path.toLowerCase()))
+          .map((i) => i.path).slice(0, 3)
+      : [],
     recommendation:
       'Define event schemas with Avro (.avsc) or Protobuf (.proto) in schemas/ and enforce compatibility checks in CI.',
   });
