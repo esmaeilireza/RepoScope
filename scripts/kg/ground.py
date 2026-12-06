@@ -31,7 +31,7 @@ def ground_rule(rule_id: str):
     driver = GraphDatabase.driver(NEO4J_URI, auth=(NEO4J_USER, NEO4J_PASS))
     
     query = """
-    MATCH (r:Rule {id: $rule_id})-[:GROUNDED_IN]->(c:Concept)-[:CITED_IN]->(b:Book)
+    MATCH (r:Rule {id: $rule_id})-[:GROUNDED_IN]->(c:Concept)-[:DESCRIBED_IN]->(b:Book)
     RETURN 
         r.id AS rule_id,
         r.title AS rule_title,
