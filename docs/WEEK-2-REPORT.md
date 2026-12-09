@@ -1,6 +1,6 @@
 # RepoScope — Week 2 End Report
 
-Project Root: D:\Machine learning\NEXT.JS RepoScope\my-reposcope-app
+Project Root: <PROJECT_ROOT>
 System / Windows Files Touched: None
 External Push / Release / PR: None (local only)
 Status: PENDING RE-RUN (Gate must run fully again after changes)

@@ -58,6 +58,21 @@ const fixtures: readonly Fixture[] = [
     repoPath: "__tests__/fixed-dbt",
     profile: "dataops",
   },
+  {
+    name: "ambiguous-dbt",
+    repoPath: "__tests__/ambiguous-dbt",
+    profile: "dataops",
+  },
+  {
+    name: "broken-iiot",
+    repoPath: "__tests__/broken-iiot",
+    profile: "iiot",
+  },
+  {
+    name: "broken-webapp",
+    repoPath: "__tests__/broken-webapp",
+    profile: "webapp",
+  },
 ];
 
 // Positive contracts: these fixtures MUST emit at least one finding.
@@ -65,6 +80,9 @@ const fixtures: readonly Fixture[] = [
 // register the fixture before adding it to this set.
 const MUST_EMIT_FINDINGS: ReadonlySet<string> = new Set<string>([
   "broken-dbt",
+  "ambiguous-dbt",
+  "broken-iiot",
+  "broken-webapp",
 ]);
 
 // Negative controls: per-rule prohibitions. These fixtures MAY still emit

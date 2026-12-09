@@ -575,9 +575,9 @@ export function evaluateTarget(
  * @param pulls         PR list (reserved)
  * @param defaultBranch default branch name (reserved)
  * @param fileContents  OPTIONAL map of relative path → file text. If
- *                      provided, cross-002 / webapp-001 / webapp-002
- *                      content checks fire. If omitted, those rules
- *                      skip silently (they produce no finding).
+ *                      provided, cross-002 / webapp-001 / webapp-002 /
+ *                      webapp-csp-001 content checks fire. If omitted,
+ *                      those rules skip silently (they produce no finding).
  */
 export function generateFindings(
   meta: any,
@@ -962,6 +962,39 @@ export function generateFindings(
         profile: 'webapp',
       });
     }
+  }
+
+  // ─── webapp-csp-001: CSP allows unsafe-inline / unsafe-eval ───
+  // Fires when a next.config file (root or nested) contains a
+  // Content-Security-Policy value with 'unsafe-inline' or 'unsafe-eval'
+  // (single- or double-quoted), which defeats the XSS protection that CSP
+  // is meant to provide. Mirrors the webapp-002 gate above.
+  const unsafeCspTokenPattern =
+    /'unsafe-inline'|'unsafe-eval'|"unsafe-inline"|"unsafe-eval"/;
+  const unsafeCspTokenCapture = /(?:'|")(unsafe-inline|unsafe-eval)(?:'|")/;
+  for (const item of tree) {
+    if (item.type !== 'blob') continue;
+    const basename = item.path.split('/').pop() ?? '';
+    if (!/^next\.config\.(js|ts|mjs|cjs)$/.test(basename)) continue;
+    const content = fileContents?.[item.path];
+    if (!content || !unsafeCspTokenPattern.test(content)) continue;
+    const token = content.match(unsafeCspTokenCapture)?.[1] ?? 'unsafe-inline';
+    findings.push({
+      ruleId: 'webapp-csp-001',
+      severity: 'error',
+      title: 'Content Security Policy allows unsafe-inline or unsafe-eval',
+      detail:
+        `CSP in ${item.path} contains '${token}', which weakens XSS protection. ` +
+        "CSP contains 'unsafe-inline' or 'unsafe-eval' which weakens XSS protection",
+      fix:
+        "Remove 'unsafe-inline' and 'unsafe-eval' from CSP directives. Use nonces or hashes " +
+        'for inline scripts/styles, and avoid eval()-like patterns. For Next.js, configure ' +
+        'CSP in next.config.js headers() with strict directives.',
+      weight: 15,
+      profile: 'webapp',
+      file: item.path,
+      references: [{ book: 'Web Application Security', concept: 'security-misconfiguration' }],
+    });
   }
 
   return findings;

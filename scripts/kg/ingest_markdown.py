@@ -75,9 +75,7 @@ class MappingPair(NamedTuple):
 
 
 def slug(value: str) -> str:
-    """
-    Convert a human-readable title into a deterministic id-like slug.
-    """
+    """Convert a human-readable title into a deterministic id-like slug."""
     return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
 
 
@@ -104,9 +102,7 @@ def normalize_rel_path(value: str | Path) -> str:
 
 
 def should_ignore(path: Path) -> bool:
-    """
-    Ignore backup, temp, disabled, hidden, and OS junk files.
-    """
+    """Ignore backup, temp, disabled, hidden, and OS junk files."""
     if path.name in IGNORE_NAMES:
         return True
 
@@ -144,29 +140,37 @@ def resolve_mapping_entry(mapping: Any, concept_key: str) -> dict[str, Any] | No
     validate_mapping.py lookup order.
 
     Lookup order:
-      1. Top-level concept key                (legacy flat shape)
-      2. mapping["concepts"][concept_key]     (nested concepts block)
-      3. mapping["books"][title]["concepts"][concept_key]
-
-    Returns the entry dict if found (even if it has no sources yet),
-    or None if the concept is genuinely absent from the mapping.
+      1. mapping["mappings"] list (Roadmap v1.2 shape)
+      2. Top-level concept key                (legacy flat shape)
+      3. mapping["concepts"][concept_key]     (nested concepts block)
+      4. mapping["books"][title]["concepts"][concept_key]
     """
     if not isinstance(mapping, dict):
         return None
 
-    # 1. Legacy flat shape: concept_key at top level.
+    # 1. Roadmap v1.2 list shape: version: 1 / mappings: [...]
+    mappings_list = mapping.get("mappings")
+    if isinstance(mappings_list, list):
+        for item in mappings_list:
+            if (
+                isinstance(item, dict)
+                and str(item.get("concept_id", "")).strip() == concept_key
+            ):
+                return item
+
+    # 2. Legacy flat shape: concept_key at top level.
     entry = mapping.get(concept_key)
     if isinstance(entry, dict):
         return entry
 
-    # 2. Nested "concepts:" block.
+    # 3. Nested "concepts:" block.
     concepts = mapping.get("concepts")
     if isinstance(concepts, dict):
         nested = concepts.get(concept_key)
         if isinstance(nested, dict):
             return nested
 
-    # 3. Nested under "books: <title>: concepts:".
+    # 4. Nested under "books: <title>: concepts:".
     books = mapping.get("books")
     if isinstance(books, dict):
         for book in books.values():
@@ -191,24 +195,10 @@ def flatten_mapping(mapping: Any) -> dict[str, list[MappingPair]]:
         concept_id -> [MappingPair, ...]
 
     Supported shapes:
-
-    1. Nested title-keyed shape:
-
-        books:
-          "The Data Warehouse Toolkit":
-            id: data-warehouse-toolkit
-            concepts:
-              surrogate-keys:
-                files: [docs/notes/dataops/the-data-warehouse-toolkit.md]
-                headings: ["11. Suggested YAML fragment"]
-
-    2. Legacy flat shape:
-
-        surrogate-keys:
-          book: "The Data Warehouse Toolkit"
-          file: docs/notes/dataops/the-data-warehouse-toolkit.md
-          heading: "11. Suggested YAML fragment"
-          anchor: "Concept Name"   # optional, for list-item concepts
+      1. Roadmap v1.2 list shape (version: 1, mappings: [...])
+      2. Nested books -> <title> -> concepts shape
+      3. Nested concepts -> <concept_id> shape
+      4. Legacy flat top-level shape
     """
     flat: dict[str, list[MappingPair]] = {}
 
@@ -252,60 +242,93 @@ def flatten_mapping(mapping: Any) -> dict[str, list[MappingPair]]:
                     )
                 )
 
-    books = mapping.get("books")
+    def add_entry(
+        concept_id: str,
+        entry: dict[str, Any],
+        default_book_id: str | None = None,
+        default_book_title: str | None = None,
+    ) -> None:
+        if str(entry.get("grounding", "")).strip().lower() == "pending_source":
+            return
 
+        book_title = entry.get("book") or entry.get("book_title") or default_book_title
+        book_id = entry.get("book_id") or default_book_id
+        if not book_id and book_title:
+            book_id = slug(str(book_title))
+
+        anchor = entry.get("anchor")
+        anchor_str = str(anchor) if anchor else None
+
+        files_val = entry.get("files")
+        if isinstance(files_val, list) and files_val and isinstance(files_val[0], dict):
+            for file_obj in files_val:
+                if not isinstance(file_obj, dict):
+                    continue
+                raw_path = file_obj.get("path") or file_obj.get("file")
+                headings_val = file_obj.get("headings", file_obj.get("heading"))
+                add_pair(
+                    concept_id=concept_id,
+                    file_value=raw_path,
+                    heading_value=headings_val,
+                    book_id=str(book_id) if book_id else None,
+                    book_title=str(book_title) if book_title else None,
+                    anchor=anchor_str,
+                )
+            return
+
+        files = entry.get("files", entry.get("file"))
+        headings = entry.get("headings", entry.get("heading"))
+        add_pair(
+            concept_id=concept_id,
+            file_value=files,
+            heading_value=headings,
+            book_id=str(book_id) if book_id else None,
+            book_title=str(book_title) if book_title else None,
+            anchor=anchor_str,
+        )
+
+    # 1. Roadmap v1.2 list shape.
+    mappings_list = mapping.get("mappings")
+    if isinstance(mappings_list, list):
+        for item in mappings_list:
+            if not isinstance(item, dict):
+                continue
+            cid = item.get("concept_id")
+            if cid:
+                add_entry(str(cid), item)
+
+    # 2. Nested books -> <title> -> concepts shape.
+    books = mapping.get("books")
     if isinstance(books, dict):
-        # Nested title-keyed shape.
         for book_title, book in books.items():
             if not isinstance(book, dict):
                 continue
-
             book_id = str(book.get("id") or slug(str(book_title)))
             concepts = book.get("concepts")
-
             if not isinstance(concepts, dict):
                 continue
-
             for concept_id, entry in concepts.items():
-                if not isinstance(entry, dict):
-                    continue
+                if isinstance(entry, dict):
+                    add_entry(
+                        str(concept_id),
+                        entry,
+                        default_book_id=book_id,
+                        default_book_title=str(book_title),
+                    )
 
-                files = entry.get("files", entry.get("file"))
-                headings = entry.get("headings", entry.get("heading"))
-                anchor = entry.get("anchor")
+    # 3. Nested concepts block.
+    concepts_block = mapping.get("concepts")
+    if isinstance(concepts_block, dict):
+        for concept_id, entry in concepts_block.items():
+            if isinstance(entry, dict):
+                add_entry(str(concept_id), entry)
 
-                add_pair(
-                    concept_id=str(concept_id),
-                    file_value=files,
-                    heading_value=headings,
-                    book_id=book_id,
-                    book_title=str(book_title),
-                    anchor=str(anchor) if anchor else None,
-                )
-    else:
-        # Legacy flat shape.
-        for concept_id, entry in mapping.items():
-            if not isinstance(entry, dict):
-                continue
-
-            book_title = entry.get("book") or entry.get("book_title")
-            book_id = entry.get("book_id")
-
-            if not book_id and book_title:
-                book_id = slug(str(book_title))
-
-            files = entry.get("files", entry.get("file"))
-            headings = entry.get("headings", entry.get("heading"))
-            anchor = entry.get("anchor")
-
-            add_pair(
-                concept_id=str(concept_id),
-                file_value=files,
-                heading_value=headings,
-                book_id=str(book_id) if book_id else None,
-                book_title=str(book_title) if book_title else None,
-                anchor=str(anchor) if anchor else None,
-            )
+    # 4. Legacy flat shape (skip reserved top-level container keys).
+    reserved_keys = {"version", "mappings", "books", "concepts"}
+    for concept_id, entry in mapping.items():
+        if concept_id in reserved_keys or not isinstance(entry, dict):
+            continue
+        add_entry(str(concept_id), entry)
 
     # Deduplicate pairs deterministically.
     for concept_id, pairs in list(flat.items()):
@@ -353,12 +376,6 @@ def build_reverse_index(
 def infer_profile_domain(rel_path: str) -> tuple[str, str]:
     """
     Infer profile/domain from the first directory under docs/notes.
-
-    Examples:
-        dataops/toolkit.md       -> ("dataops", "dataops")
-        iiot/plc.md              -> ("iiot", "iiot")
-        graph-rag/agentic.md     -> ("graph-rag", "graph-rag")
-        misc/note.md             -> ("notes", "notes")
     """
     parts = Path(rel_path).parts
     first = parts[0] if parts else ""
@@ -375,9 +392,6 @@ def iter_chunks(text: str) -> Iterable[tuple[str, str, int]]:
 
     Returns:
         (heading, body_text, ordinal)
-
-    The preamble before the first heading is intentionally skipped.
-    Mapping headings are expected to be real Markdown headings.
     """
     current_heading: str | None = None
     body_lines: list[str] = []
@@ -411,12 +425,7 @@ def make_chunk_id(rel_path: str, heading: str, ordinal: int) -> str:
 
 
 def ensure_constraints(driver: Driver) -> None:
-    """
-    Best-effort uniqueness constraints.
-
-    Existing constraints with different names may cause warnings.
-    This script uses MERGE, so constraints are helpful but not strictly required.
-    """
+    """Best-effort uniqueness constraints."""
     constraints = [
         ("document_path_unique", "Document", "path"),
         ("chunk_id_unique", "Chunk", "id"),
@@ -445,15 +454,7 @@ def ingest_chunks(
     driver: Driver,
     reverse: dict[tuple[str, str], list[MappingPair]],
 ) -> tuple[int, int, dict[tuple[str, str], list[str]]]:
-    """
-    Ingest Markdown files into Document/Chunk nodes.
-
-    Returns:
-        (chunk_count, file_count, chunk_index)
-
-    chunk_index maps:
-        (rel_path, heading) -> [chunk_id, ...]
-    """
+    """Ingest Markdown files into Document/Chunk nodes."""
     md_files = [
         path
         for path in sorted(NOTES_ROOT.rglob("*.md"))
@@ -491,8 +492,6 @@ def ingest_chunks(
                 chunk_id = make_chunk_id(rel_path, heading, ordinal)
                 chunk_text = body[:MAX_CHUNK_CHARS]
 
-                # Chunk keeps ON CREATE / ON MATCH because created_at
-                # and updated_at are semantically different.
                 session.run(
                     """
                     MERGE (c:Chunk {id: $chunk_id})
@@ -526,12 +525,7 @@ def ingest_chunks(
 
                 chunk_index.setdefault((rel_path, heading), []).append(chunk_id)
 
-                # Attach concept/book links to chunks when the mapping
-                # explicitly points to this exact file + heading.
                 for pair in reverse.get((rel_path, heading), []):
-                    # Concept: MERGE by id, SET updated_at.
-                    # No ON CREATE / ON MATCH split needed because
-                    # both branches would do the same thing.
                     session.run(
                         """
                         MERGE (concept:Concept {id: $concept_id})
@@ -546,7 +540,6 @@ def ingest_chunks(
                     )
 
                     if pair.book_id:
-                        # Match Book only by id. Update title via plain SET.
                         session.run(
                             """
                             MERGE (book:Book {id: $book_id})
@@ -561,7 +554,6 @@ def ingest_chunks(
                             chunk_id=chunk_id,
                         )
 
-                # Profile and Domain: same simplification as Concept.
                 session.run(
                     """
                     MERGE (p:Profile {id: $profile})
@@ -592,38 +584,7 @@ def link_rules(
     flat: dict[str, list[MappingPair]],
     chunk_index: dict[tuple[str, str], list[str]],
 ) -> tuple[int, int, int, int, list[str], list[str]]:
-    """
-    Create Rule -> CITES_CHUNK -> Chunk links.
-
-    Status gate:
-        active, implemented, draft
-
-    Draft rules are allowed here only to pre-create citation links.
-    Draft rules must still never emit runtime findings.
-
-    Anchor support:
-        When a MappingPair carries an anchor string, the script queries
-        Neo4j for chunks matching (path, heading) and filters by whether
-        the anchor text appears in the chunk body. This handles list-item
-        concepts that share a heading but differ by content.
-
-    Missing-mapping semantics (matches validate_mapping.py):
-        - concept absent from the raw mapping     -> WARN (genuine gap)
-        - concept present with grounding:
-            "pending_source"                    -> INFO (intentional)
-        - concept present but resolves to no pairs  -> WARN (unresolved)
-
-    Returns:
-        (links_created, skipped_mapping, missing_chunk,
-         pending_source, skipped_examples, missing_examples)
-
-    Note on the counter name:
-        links_created counts MAPPING PAIRS that resolved to a chunk id, not
-        unique graph edges. Because link_rules uses MERGE, N mapping pairs
-        can produce fewer than N edges when two pairs collide on the same
-        (Rule, Chunk) pair. The caller queries the graph for the unique-edge
-        count so both numbers can be reported honestly.
-    """
+    """Create Rule -> CITES_CHUNK -> Chunk links."""
     links_created = 0
     skipped_mapping = 0
     missing_chunk = 0
@@ -638,7 +599,6 @@ def link_rules(
                 continue
 
             rules = bundle.get("rules") or []
-
             if not isinstance(rules, list):
                 continue
 
@@ -651,14 +611,10 @@ def link_rules(
                     continue
 
                 status = str(rule.get("status", "active")).strip().lower()
-
-                # Single status gate.
-                # Includes draft only for citation pre-grounding.
                 if status not in ("active", "implemented", "draft"):
                     continue
 
                 references = rule.get("references") or []
-
                 if not isinstance(references, list):
                     continue
 
@@ -674,36 +630,27 @@ def link_rules(
                     pairs = flat.get(concept_key, [])
 
                     if not pairs:
-                        # Distinguish genuine gaps from intentional
-                        # pending_source sentinels using the SAME lookup
-                        # path as validate_mapping.py.
                         mapping_entry = resolve_mapping_entry(mapping, concept_key)
 
                         if mapping_entry is None:
                             skipped_mapping += 1
-
                             if len(skipped_examples) < 10:
                                 skipped_examples.append(
                                     f"rule={rule_id} concept={concept_key} "
                                     f"(no mapping entry)"
                                 )
-
                             continue
 
-                        if mapping_entry.get("grounding") == "pending_source":
+                        if str(mapping_entry.get("grounding", "")).strip().lower() == "pending_source":
                             pending_source += 1
                             continue
 
-                        # Entry exists but produced no pairs
-                        # (e.g., empty files/headings list).
                         skipped_mapping += 1
-
                         if len(skipped_examples) < 10:
                             skipped_examples.append(
                                 f"rule={rule_id} concept={concept_key} "
                                 f"(mapping entry has no resolvable sources)"
                             )
-
                         continue
 
                     book_hint = (
@@ -720,7 +667,6 @@ def link_rules(
                             if (pair.book_id and pair.book_id.lower() == hint)
                             or (pair.book_title and pair.book_title.lower() == hint)
                         ]
-
                         if filtered:
                             pairs = filtered
 
@@ -730,8 +676,6 @@ def link_rules(
                         )
 
                         if pair.anchor:
-                            # Query Neo4j for chunks matching path + heading,
-                            # then filter by anchor text presence in chunk body.
                             result = session.run(
                                 """
                                 MATCH (c:Chunk {path: $path, heading: $heading})
@@ -750,7 +694,6 @@ def link_rules(
 
                             if not target_chunk_ids:
                                 missing_chunk += 1
-
                                 if len(missing_examples) < 10:
                                     missing_examples.append(
                                         f"rule={rule_id} concept={concept_key} "
@@ -759,27 +702,21 @@ def link_rules(
                                         f"anchor={pair.anchor!r} "
                                         f"(not found in chunk text)"
                                     )
-
                                 continue
 
                             chunk_ids = target_chunk_ids
                         else:
                             if not chunk_ids:
                                 missing_chunk += 1
-
                                 if len(missing_examples) < 10:
                                     missing_examples.append(
                                         f"rule={rule_id} concept={concept_key} "
                                         f"path={pair.rel_path} "
                                         f"heading={pair.heading!r}"
                                     )
-
                                 continue
 
                         for chunk_id in chunk_ids:
-                            # Rule keeps ON CREATE / ON MATCH because
-                            # profile and created_at are set only on create,
-                            # while status and updated_at are set on match.
                             session.run(
                                 """
                                 MERGE (r:Rule {id: $rule_id})
@@ -857,11 +794,6 @@ def main() -> int:
         print(f"[OK] Markdown files scanned: {file_count}")
         print(f"[OK] Chunks ingested: {chunk_count}")
 
-        # Distinguish mapping-pair count from unique graph edges.
-        # link_rules uses MERGE, so multiple mapping pairs can resolve to
-        # the same (Rule, Chunk) pair and produce only one edge. Reporting
-        # both numbers removes the ambiguity between, for example,
-        # "54 mapping pairs processed" and "47 unique Rule -> Chunk edges".
         with driver.session() as session:
             unique_edges = session.run(
                 "MATCH ()-[r:CITES_CHUNK]->() RETURN count(r) AS edges"

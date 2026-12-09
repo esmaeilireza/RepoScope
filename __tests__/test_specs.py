@@ -72,10 +72,12 @@ BOOKS_TS = LIB_DIR / "knowledge" / "books.ts"
 TYPES_TS = LIB_DIR / "types.ts"
 
 # External assets — overridable so CI and collaborators are unaffected.
+# Never hardcode a machine path (Roadmap §0.1): point REPOSCOPE_MODEL_DIR at the
+# folder holding the GGUF + Modelfile. The fallback below is repo-relative.
 OLLAMA_MODEL_DIR = Path(
     os.environ.get(
         "REPOSCOPE_MODEL_DIR",
-        r"D:\Machine learning\Ollama Models\Qwen_Qwen3.5-9B-Q4_K_M",
+        os.path.join(os.path.dirname(__file__), "..", "models"),
     )
 )
 PREREQ_DIR = Path(os.environ.get("REPOSCOPE_PREREQ_DIR", "/opt/prerequisite"))
@@ -326,7 +328,7 @@ def ollama_model() -> str:
         pytest.skip(
             f"No Qwen-family model registered on Ollama. Found: {_ollama_model_names()}. "
             "Register the local GGUF with:\n"
-            "  cd 'D:\\Machine learning\\Ollama Models\\Qwen_Qwen3.5-9B-Q4_K_M'\n"
+            f"  cd '{OLLAMA_MODEL_DIR}'\n"
             "  ollama create reposcope-qwen -f Modelfile"
         )
     return model

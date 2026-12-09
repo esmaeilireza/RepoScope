@@ -956,6 +956,32 @@
           }
         ],
         "full_text": "Rule: Content Security Policy is misconfigured\nID: webapp-csp-sem-001\nProfile: webapp\nSeverity: error\nWhy it matters: A CSP that allows unsafe-inline, unsafe-eval, or overly broad directives provides no XSS protection. The policy must be evaluated for actual security.\n\nHow to fix: Remove unsafe-inline and unsafe-eval. Set default-src to 'self', object-src to 'none'.\n\nReferences: Web Application Security, OWASP Top 10"
+      },
+      {
+        "id": "webapp-csp-001",
+        "status": "active",
+        "profile": "webapp",
+        "severity": "error",
+        "title": "Content Security Policy allows unsafe-inline or unsafe-eval",
+        "rationale": "A CSP that includes 'unsafe-inline' or 'unsafe-eval' in script-src or style-src directives significantly weakens XSS protection. These directives bypass the primary security benefit of CSP by allowing inline scripts and dynamic code evaluation. They should be replaced with nonces, hashes, or strict source lists.\n",
+        "checks": [
+          {
+            "type": "pattern_match",
+            "pattern": "'unsafe-inline'|'unsafe-eval'|\"unsafe-inline\"|\"unsafe-eval\"",
+            "must_exist": false,
+            "file_glob": "**/next.config.{js,ts,mjs,cjs}",
+            "error_when": "pattern_present",
+            "message": "CSP contains 'unsafe-inline' or 'unsafe-eval' which weakens XSS protection"
+          }
+        ],
+        "fix": "Remove 'unsafe-inline' and 'unsafe-eval' from CSP directives. Use nonces or hashes\nfor inline scripts/styles, and avoid eval()-like patterns. For Next.js, configure\nCSP in next.config.js headers() with strict directives.\n",
+        "references": [
+          {
+            "book": "Web Application Security",
+            "concept": "security-misconfiguration"
+          }
+        ],
+        "full_text": "Rule: Content Security Policy allows unsafe-inline or unsafe-eval\nID: webapp-csp-001\nProfile: webapp\nSeverity: error\nWhy it matters: A CSP that includes 'unsafe-inline' or 'unsafe-eval' in script-src or style-src directives significantly weakens XSS protection. These directives bypass the primary security benefit of CSP by allowing inline scripts and dynamic code evaluation. They should be replaced with nonces, hashes, or strict source lists.\n\nHow to fix: Remove 'unsafe-inline' and 'unsafe-eval' from CSP directives. Use nonces or hashes\nfor inline scripts/styles, and avoid eval()-like patterns. For Next.js, configure\nCSP in next.config.js headers() with strict directives.\n\nReferences: Web Application Security"
       }
     ]
   },

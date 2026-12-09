@@ -1,5 +1,5 @@
 RepoScope — Week 1 End Report
-Project Root Verified: D:\Machine learning\NEXT.JS RepoScope\my-reposcope-app (All changes inside root)
+Project Root Verified: <PROJECT_ROOT> (All changes inside root)
 System / Windows Files Touched: None
 External Push / Release / PR: None (Local execution only, no remote push)
 Files Changed / Added / Deleted:

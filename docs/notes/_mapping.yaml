@@ -1,10 +1,204 @@
 # docs/notes/_mapping.yaml
+
+# === WebApp & Security (inkl. webapp-csp-sem-001) ===
+output-encoding:
+  book: "Web Application Security"
+  file: "webapp/web-application-security.md"
+  heading: "Theme 2: Cross-Site Scripting and Client-Side Mitigations"
+
+security-misconfiguration:
+  book: "Web Application Security"
+  file: "webapp/web-application-security.md"
+  heading: "Theme 3: Content Security Policy and Browser Controls"
+
+error-budgets:
+  book: "Site Reliability Engineering"
+  file: "webapp/site-reliability-engineering.md"
+  heading: "Concept 3: Error Budget"
+
+api-abuse:
+  book: "API Design Patterns"
+  file: "webapp/api-design-patterns.md"
+  heading: "Theme 4: Request Validation and Safety"
+
+input-validation:
+  book: "API Design Patterns"
+  file: "webapp/api-design-patterns.md"
+  heading: "Concept 5: Request Validation (validateOnly)"
+
+injection:
+  book: "Web Application Security"
+  file: "webapp/web-application-security.md"
+  heading: "Concept 4: DOM-Based XSS Sink"
+
+deployment-pipeline:
+  book: "Continuous Delivery"
+  file: "webapp/continuous-delivery.md"
+  heading: "6. Key Concepts"
+
+continuous-integration:
+  book: "Continuous Delivery"
+  file: "webapp/continuous-delivery.md"
+  heading: "7. Practical Patterns and Examples"
+
+configuration-management:
+  book: "Production-Ready Microservices"
+  file: "webapp/production-ready-microservices.md"
+  heading: "6. Key Concepts"
+
+reproducible-builds:
+  book: "Web Application Security"
+  file: "webapp/web-application-security.md"
+  heading: "Pattern 3: Lockfile Preservation for Supply Chain Auditing"
+
+secrets-management:
+  book: "Web Application Security"
+  file: "webapp/web-application-security.md"
+  heading: "Failure Mode 1: Committed Secret Environment File"
+
+secret-management:
+  book: "Web Application Security"
+  file: "webapp/web-application-security.md"
+  heading: "Failure Mode 1: Committed Secret Environment File"
+
+responsible-disclosure:
+  book: "Web Application Security"
+  file: "webapp/web-application-security.md"
+  heading: "Pattern 2: Security Vulnerability Reporting Policy"
+
+code-quality:
+  book: "Clean Architecture"
+  file: "webapp/clean-architecture.md"
+  heading: "Theme 1: SOLID Design Principles at the Architectural Scale"
+
+dependency-management:
+  book: "Web Application Security"
+  file: "webapp/web-application-security.md"
+  heading: "Concept 5: Dependency Supply Chain Vulnerability"
+
+# === DataOps ===
 surrogate-keys:
   book: "The Data Warehouse Toolkit"
-  file: "toolkit.md"
-  heading: "Surrogate Keys" # or "Natural Keys vs Surrogate Keys"
+  file: "dataops/the-data-warehouse-toolkit.md"
+  heading: "6. Key concepts"
 
 schema-evolution:
   book: "Designing Data-Intensive Applications"
-  file: "ddia.md"
-  heading: "Schema Evolution" # or "Forward and Backward Compatibility"
+  file: "dataops/designing-data-intensive-applications.md"
+  heading: "6. Key concepts"
+
+schema-evolution-and-encoding:
+  book: "Designing Data-Intensive Applications"
+  file: "dataops/designing-data-intensive-applications.md"
+  heading: "6. Key concepts"
+
+monitoring-and-alerting:
+  book: "Data Quality Fundamentals"
+  file: "dataops/data-quality-fundamentals.md"
+  heading: "Theme 1: The 5 Pillars of Data Observability"
+
+testing-data-pipelines:
+  book: "Data Quality Fundamentals"
+  file: "dataops/data-quality-fundamentals.md"
+  heading: "Theme 5: Data Quality Testing & Anomaly Detection"
+
+metadata-as-product-contract:
+  book: "Data Management at Scale"
+  file: "dataops/data-management-at-scale.md"
+  heading: "6. Key concepts"
+
+environment-reproducibility:
+  book: "Practical DataOps"
+  file: "dataops/practical-dataops.md"
+  heading: "6. Key concepts"
+
+deployment-environments:
+  book: "Fundamentals of Data Engineering"
+  file: "dataops/fundamentals-of-data-engineering.md"
+  heading: "Rule 2: `dataops-fde-002` — Parameterized Environment Configurations"
+
+containerization-strategy:
+  book: "Practical DataOps"
+  file: "dataops/practical-dataops.md"
+  heading: "7. Practical patterns and examples"
+
+# === IIoT & Cross ===
+network-segmentation:
+  book: "Industrial Network Security"
+  file: "iiot/industrial-network-security.md"
+  heading: "Theme 1: Enclave Architecture and Boundary Isolation"
+
+zone-and-conduit-model:
+  book: "Industrial Network Security"
+  file: "iiot/industrial-network-security.md"
+  heading: "6.1 Electronic Security Perimeter (ESP)"
+
+"zone and conduit model":
+  book: "Industrial Network Security"
+  file: "iiot/industrial-network-security.md"
+  heading: "6.1 Electronic Security Perimeter (ESP)"
+
+"fault containment at protocol boundaries":
+  book: "OPC Unified Architecture"
+  file: "iiot/opc-unified-architecture.md"
+  heading: "Theme 2: Layered Architecture, Encoding, and Transport Mappings"
+
+"configuration externalisation":
+  book: "Industrial Network Security"
+  file: "iiot/industrial-network-security.md"
+  heading: "Theme 4: Regulatory Mapping and Configuration Management"
+
+"lockout-tagout procedure":
+  book: "Automating Manufacturing Systems with PLCs"
+  file: "iiot/automating-manufacturing-systems-with-plcs.md"
+  heading: "Theme 2: Hardwired Safety Control Relays and Emergency Stop Architecture"
+
+physical-security-and-maintenance-windows:
+  book: "Automating Manufacturing Systems with PLCs"
+  file: "iiot/automating-manufacturing-systems-with-plcs.md"
+  heading: "Pattern 1: Hardwired Emergency Stop with PLC Fault Contacts"
+
+"hardware-in-the-loop validation":
+  book: "PLC Controls with Structured Text (ST)"
+  file: "iiot/plc-controls-with-structured-text.md"
+  heading: "9. Repository-audit translation"
+
+# === Pending Source (no dedicated Markdown source yet) ===
+environment-parity:
+  grounding: pending_source
+reproducibility:
+  grounding: pending_source
+documentation:
+  grounding: pending_source
+open-source-hygiene:
+  grounding: pending_source
+collaboration:
+  grounding: pending_source
+release-notes:
+  grounding: pending_source
+compliance:
+  grounding: pending_source
+hardware-documentation:
+  grounding: pending_source
+"Chapter 4 – Protocol-level fault containment":
+  grounding: pending_source
+"Chapter 7 – Exception handling in cyclic tasks":
+  grounding: pending_source
+"Chapter 2 – Configuration management for field devices":
+  grounding: pending_source
+"Appendix B – Reproducible Python environments":
+  grounding: pending_source
+"Chapter 9 – Physical security and maintenance windows":
+  grounding: pending_source
+"Chapter 6 – Zone and conduit modelling":
+  grounding: pending_source
+"Chapter 11 – Change and patch management":
+  grounding: pending_source
+"Chapter 3 – Serial and TCP transport configuration":
+  grounding: pending_source
+"Chapter 12 – Software-in-the-loop testing":
+  grounding: pending_source
+"Chapter 5 – Resilience and watchdog patterns":
+  grounding: pending_source
+"Chapter 13 – Hardware-in-the-loop validation":
+  grounding: pending_source

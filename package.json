@@ -86,7 +86,10 @@
     "testPathIgnorePatterns": [
       "/node_modules/",
       "/tests/fixtures/",
-      "/__tests__/fixtures/"
+      "/__tests__/fixtures/",
+      "/__tests__/ambiguous-dbt/",
+      "/__tests__/broken-iiot/",
+      "/__tests__/broken-webapp/"
     ]
   },
   "pnpm": {

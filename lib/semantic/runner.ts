@@ -31,6 +31,8 @@
 
 import { matchesAnyGlob } from "../utils";
 import type { Finding, RuleSpec } from "../types";
+import { retrieveChunksForRule, type RetrievedChunk } from "./retriever";
+import { createHash } from "node:crypto";
 
 const MAX_INPUT_CHARS = 8000;
 const DEFAULT_THRESHOLD = 0.7;
@@ -41,6 +43,123 @@ const DEFAULT_MODEL = process.env.REPOSCOPE_MODEL ?? "reposcope-mistral:latest";
 const MIN_TIMEOUT_MS = 10_000;
 const MAX_TIMEOUT_MS = 3_600_000;
 const FALLBACK_TIMEOUT_MS = 300_000;
+
+// Retry configuration
+const MAX_RETRIES = 3;
+const RETRY_BASE_DELAY_MS = 1000;
+const RETRY_MAX_DELAY_MS = 10_000;
+
+// Semantic cache: in-memory, keyed by cache key
+interface CacheEntry {
+  readonly result: SemanticResult;
+  readonly timestamp: number;
+}
+
+const semanticCache = new Map<string, CacheEntry>();
+const CACHE_TTL_MS = 1000 * 60 * 60; // 1 hour
+
+/**
+ * Generate a deterministic cache key for a semantic evaluation.
+ * Includes: ruleId, file path, content hash, prompt hash, model tag, threshold, retrieval chunkIds.
+ * If retrieval chunks change, the cache key changes, causing a cache miss.
+ */
+function generateCacheKey(
+  ruleId: string,
+  filePath: string,
+  content: string,
+  prompt: string,
+  model: string,
+  threshold: number,
+  retrievedChunks: ReadonlyArray<RetrievedChunk>,
+): string {
+  const contentHash = createHash("sha256").update(content).digest("hex").slice(0, 16);
+  const promptHash = createHash("sha256").update(prompt).digest("hex").slice(0, 16);
+  const chunkIds = retrievedChunks.map((c) => c.chunkId).sort().join(",");
+  const chunkIdsHash = chunkIds
+    ? createHash("sha256").update(chunkIds).digest("hex").slice(0, 8)
+    : "none";
+
+  return [
+    ruleId,
+    filePath,
+    contentHash,
+    promptHash,
+    model,
+    threshold.toFixed(3),
+    chunkIdsHash,
+  ].join("|");
+}
+
+/**
+ * Check if a cache entry is still valid (within TTL).
+ */
+function isCacheEntryValid(entry: CacheEntry): boolean {
+  return Date.now() - entry.timestamp < CACHE_TTL_MS;
+}
+
+/**
+ * Get a cached result if available and valid.
+ */
+function getCachedResult(cacheKey: string): SemanticResult | null {
+  const entry = semanticCache.get(cacheKey);
+  if (entry && isCacheEntryValid(entry)) {
+    return entry.result;
+  }
+  if (entry) {
+    semanticCache.delete(cacheKey); // Expired
+  }
+  return null;
+}
+
+/**
+ * Store a result in the cache.
+ */
+function setCachedResult(cacheKey: string, result: SemanticResult): void {
+  semanticCache.set(cacheKey, { result, timestamp: Date.now() });
+}
+
+/**
+ * Clear the semantic cache (for testing).
+ */
+export function clearSemanticCache(): void {
+  semanticCache.clear();
+}
+
+/**
+ * Get cache stats (for testing/debugging).
+ */
+export function getSemanticCacheStats(): { size: number; keys: string[] } {
+  return { size: semanticCache.size, keys: [...semanticCache.keys()] };
+}
+
+/**
+ * Sleep utility for retry delays.
+ */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Determine if an error is transient and worth retrying.
+ */
+function isTransientError(error: unknown): boolean {
+  if (error instanceof Error) {
+    const message = error.message.toLowerCase();
+    // Network errors, timeouts, 5xx errors, connection refused, etc.
+    return (
+      message.includes("timeout") ||
+      message.includes("econnrefused") ||
+      message.includes("etimedout") ||
+      message.includes("enotfound") ||
+      message.includes("econnreset") ||
+      message.includes("econnaborted") ||
+      message.includes("socket hang up") ||
+      message.includes("fetch failed") ||
+      /http\s+5\d\d/i.test(message) // 5xx HTTP errors
+    );
+  }
+  return false;
+}
 
 function resolveTimeoutMs(override?: number): number {
   const candidates: unknown[] = [
@@ -74,6 +193,10 @@ export interface RunSemanticOptions {
   ollamaUrl?: string;
   timeoutMs?: number;
   debug?: boolean;
+  profile?: string;
+  domain?: string;
+  retrievalLimit?: number;
+  retrievalMaxChars?: number;
 }
 
 /**
@@ -96,6 +219,12 @@ export interface SemanticResult {
   score: number;
   missing: string[];
   reasoning: string;
+}
+
+export interface RetrievalMetadata {
+  chunkIds: string[];
+  books: string[];
+  concepts: string[];
 }
 
 /**
@@ -240,7 +369,10 @@ function expandBraces(glob: string): string[] {
     if (glob[i] === "{") depth++;
     else if (glob[i] === "}") {
       depth--;
-      if (depth === 0) { close = i; break; }
+      if (depth === 0) {
+        close = i;
+        break;
+      }
     }
   }
   if (close === -1) return [glob];
@@ -250,7 +382,8 @@ function expandBraces(glob: string): string[] {
   const after = glob.slice(close + 1);
 
   const parts: string[] = [];
-  let d = 0, start = 0;
+  let d = 0,
+    start = 0;
   for (let i = 0; i < inner.length; i++) {
     const ch = inner[i];
     if (ch === "{") d++;
@@ -301,7 +434,9 @@ function getThreshold(check: LooseCheck, rule: LooseRule): number {
 }
 
 function getMaxInputChars(check: LooseCheck, rule: LooseRule): number {
-  const raw = Number(check.max_input_chars ?? rule.max_input_chars ?? MAX_INPUT_CHARS);
+  const raw = Number(
+    check.max_input_chars ?? rule.max_input_chars ?? MAX_INPUT_CHARS,
+  );
 
   if (!Number.isFinite(raw) || raw < 100) {
     return MAX_INPUT_CHARS;
@@ -343,7 +478,10 @@ function buildStructuralIndex(priorFindings?: Finding[]): StructuralIndex {
   return { byRuleFile, byFile };
 }
 
-function getDependencyRuleId(check: LooseCheck, rule: LooseRule): string | undefined {
+function getDependencyRuleId(
+  check: LooseCheck,
+  rule: LooseRule,
+): string | undefined {
   const direct = check.depends_on_rule_id ?? check.structural_rule_id;
 
   if (typeof direct === "string" && direct.trim()) {
@@ -387,7 +525,10 @@ function shouldSkipDueToPriorStructural(
     return false;
   }
 
-  if (dependencyRuleId && structuralIndex.byRuleFile.has(`${dependencyRuleId}::${normalizedFile}`)) {
+  if (
+    dependencyRuleId &&
+    structuralIndex.byRuleFile.has(`${dependencyRuleId}::${normalizedFile}`)
+  ) {
     return true;
   }
 
@@ -439,13 +580,111 @@ function preflightConfirmed(regexes: string[], content: string): boolean {
   return false;
 }
 
+async function retrieveRuleKnowledge(
+  ruleId: string,
+  rule: LooseRule,
+  options: RunSemanticOptions,
+  log: (message: string) => void,
+): Promise<ReadonlyArray<RetrievedChunk>> {
+  const profile =
+    options.profile ??
+    (typeof rule.profile === "string" ? rule.profile : undefined);
+  const domain =
+    options.domain ??
+    (typeof rule.domain === "string" ? rule.domain : undefined);
+
+  try {
+    const chunks = await retrieveChunksForRule(ruleId, {
+      profile,
+      domain,
+      limit: options.retrievalLimit,
+      maxChars: options.retrievalMaxChars,
+    });
+
+    if (chunks.length > 0) {
+      log(
+        `retrieved ${chunks.length} chunk(s) for ${ruleId}: ` +
+          `chunkIds=${JSON.stringify(chunks.map((c) => c.chunkId))}`,
+      );
+    } else {
+      log(
+        `fallback for ${ruleId}: no chunks retrieved (proceeding with rule-only evaluation)`,
+      );
+    }
+
+    return chunks;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log(
+      `fallback for ${ruleId}: retrieval failed (${message}), proceeding fail-open`,
+    );
+    return [];
+  }
+}
+
+function formatRetrievedKnowledge(
+  chunks: ReadonlyArray<RetrievedChunk>,
+): string {
+  if (chunks.length === 0) {
+    return "(none — evaluate using rule criteria only)";
+  }
+
+  return chunks
+    .map((chunk, index) => {
+      const meta = [
+        `chunkId=${chunk.chunkId}`,
+        chunk.book ? `book=${chunk.book}` : null,
+        chunk.concept ? `concept=${chunk.concept}` : null,
+      ]
+        .filter(Boolean)
+        .join(", ");
+
+      return `[${index + 1}] (${meta})\n${chunk.text.trim()}`;
+    })
+    .join("\n\n");
+}
+
+function buildRetrievalMetadata(
+  chunks: ReadonlyArray<RetrievedChunk>,
+): RetrievalMetadata {
+  const chunkIds: string[] = [];
+  const books = new Set<string>();
+  const concepts = new Set<string>();
+
+  for (const chunk of chunks) {
+    if (typeof chunk.chunkId === "string" && chunk.chunkId.trim()) {
+      chunkIds.push(chunk.chunkId.trim());
+    }
+    if (typeof chunk.book === "string" && chunk.book.trim()) {
+      books.add(chunk.book.trim());
+    }
+    if (typeof chunk.concept === "string" && chunk.concept.trim()) {
+      concepts.add(chunk.concept.trim());
+    }
+  }
+
+  return {
+    chunkIds,
+    books: [...books],
+    concepts: [...concepts],
+  };
+}
+
 function buildPrompt(
+  ruleId: string,
   evaluationPrompt: string,
+  retrievedChunks: ReadonlyArray<RetrievedChunk>,
   filePath: string,
   content: string,
 ): string {
   return [
+    `Rule: ${ruleId}`,
+    "",
+    "Evaluation criteria:",
     evaluationPrompt.trim(),
+    "",
+    "Retrieved engineering knowledge:",
+    formatRetrievedKnowledge(retrievedChunks),
     "",
     "Output contract:",
     "Return ONLY valid JSON with this exact shape:",
@@ -455,7 +694,7 @@ function buildPrompt(
     '- "score" must be a number between 0 and 1.',
     '- "reasoning" must be a concise sentence naming the concrete issue, file construct, column, directive, or missing section.',
     '- If you set "passed" to false, you MUST also list at least one concrete construct in "missing". A failure with no named construct will be discarded.',
-    '- Do not return markdown.',
+    "- Do not return markdown.",
     "- Do not return prose outside JSON.",
     "",
     `File: ${filePath}`,
@@ -471,50 +710,94 @@ async function callOllama(
   prompt: string,
   timeoutMs: number,
 ): Promise<string> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  let lastError: Error | null = null;
 
-  try {
-    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/api/generate`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        prompt,
-        stream: false,
-        format: "json",
-        options: {
-          temperature: 0,
-          top_p: 1,
-          num_predict: 700,
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetch(`${baseUrl.replace(/\/$/, "")}/api/generate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
         },
-      }),
-      signal: controller.signal,
-    });
+        body: JSON.stringify({
+          model,
+          prompt,
+          stream: false,
+          format: "json",
+          options: {
+            temperature: 0,
+            top_p: 1,
+            num_predict: 700,
+          },
+        }),
+        signal: controller.signal,
+      });
 
-    if (!response.ok) {
-      const text = await response.text().catch(() => "");
-      throw new Error(`Ollama HTTP ${response.status}: ${text.slice(0, 300)}`);
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        const error = new Error(`Ollama HTTP ${response.status}: ${text.slice(0, 300)}`);
+
+        // Check if this is a transient error worth retrying
+        if (attempt < MAX_RETRIES && isTransientError(error)) {
+          lastError = error;
+          const delay = Math.min(
+            RETRY_BASE_DELAY_MS * Math.pow(2, attempt),
+            RETRY_MAX_DELAY_MS,
+          );
+          if (process.env.REPOSCOPE_DEBUG === "1") {
+            console.error(
+              `[semantic-runner] LLM call failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}), retrying in ${delay}ms: ${error.message}`,
+            );
+          }
+          await sleep(delay);
+          continue;
+        }
+
+        throw error;
+      }
+
+      const payload = (await response.json()) as Record<string, unknown>;
+
+      if (typeof payload.response === "string") {
+        return payload.response;
+      }
+
+      const message = payload.message as Record<string, unknown> | undefined;
+
+      if (message && typeof message.content === "string") {
+        return message.content;
+      }
+
+      return "";
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+
+      // Check if this is a transient error worth retrying
+      if (attempt < MAX_RETRIES && isTransientError(lastError)) {
+        const delay = Math.min(
+          RETRY_BASE_DELAY_MS * Math.pow(2, attempt),
+          RETRY_MAX_DELAY_MS,
+        );
+        if (process.env.REPOSCOPE_DEBUG === "1") {
+          console.error(
+            `[semantic-runner] LLM call failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}), retrying in ${delay}ms: ${lastError.message}`,
+          );
+        }
+        await sleep(delay);
+        continue;
+      }
+
+      throw lastError;
+    } finally {
+      clearTimeout(timeout);
     }
-
-    const payload = (await response.json()) as Record<string, unknown>;
-
-    if (typeof payload.response === "string") {
-      return payload.response;
-    }
-
-    const message = payload.message as Record<string, unknown> | undefined;
-
-    if (message && typeof message.content === "string") {
-      return message.content;
-    }
-
-    return "";
-  } finally {
-    clearTimeout(timeout);
   }
+
+  // Should not reach here, but TypeScript needs it
+  throw lastError ?? new Error("LLM call failed after retries");
 }
 
 function extractJsonObject(text: string): Record<string, unknown> | null {
@@ -665,6 +948,7 @@ function makeSemanticFinding(
   result: SemanticResult,
   threshold: number,
   model: string,
+  retrievedChunks: ReadonlyArray<RetrievedChunk>,
 ): Finding | null {
   if (result.passed) {
     return null;
@@ -715,6 +999,7 @@ function makeSemanticFinding(
       missing,
       llm_used: true,
       skipped: false,
+      retrieval: buildRetrievalMetadata(retrievedChunks),
     },
   };
 
@@ -754,6 +1039,8 @@ export async function runSemanticChecks(
       ? (looseRule.checks as unknown as LooseCheck[])
       : [];
 
+    let retrievedChunks: ReadonlyArray<RetrievedChunk> | null = null;
+
     for (const check of checks) {
       if (check.type !== "semantic_eval") {
         continue;
@@ -787,6 +1074,26 @@ export async function runSemanticChecks(
             `files_seen=${totalFiles}, ` +
             `sample=${JSON.stringify(sampleKeys)})`,
         );
+        continue;
+      }
+
+      if (retrievedChunks === null) {
+        retrievedChunks = await retrieveRuleKnowledge(
+          ruleId,
+          looseRule,
+          options,
+          log,
+        );
+      }
+
+      // Draft/spec-only rules must never emit findings. The contract treats a
+      // missing status as active (backward compatibility), so only an explicit
+      // non-active status silences the rule. Placed after retrieval so draft
+      // rules still produce retrieval observability, but before any LLM call so
+      // they consume no budget.
+      const ruleStatus = String(looseRule.status ?? "active");
+      if (ruleStatus !== "active" && ruleStatus !== "implemented") {
+        log(`skip ${ruleId}: draft rules are silent`);
         continue;
       }
 
@@ -837,7 +1144,42 @@ export async function runSemanticChecks(
             ? `${content.slice(0, maxInputChars)}\n\n... truncated ...`
             : content;
 
-        const prompt = buildPrompt(evaluationPrompt, normalizedFile, truncatedContent);
+        const prompt = buildPrompt(
+          ruleId,
+          evaluationPrompt,
+          retrievedChunks,
+          normalizedFile,
+          truncatedContent,
+        );
+
+        // Check cache first
+        const cacheKey = generateCacheKey(
+          ruleId,
+          normalizedFile,
+          truncatedContent,
+          prompt,
+          model,
+          threshold,
+          retrievedChunks,
+        );
+
+        const cachedResult = getCachedResult(cacheKey);
+        if (cachedResult) {
+          log(`cache hit for ${ruleId} on ${normalizedFile}`);
+          const finding = makeSemanticFinding(
+            looseRule,
+            check,
+            normalizedFile,
+            cachedResult,
+            threshold,
+            model,
+            retrievedChunks,
+          );
+          if (finding) {
+            findings.push(finding);
+          }
+          continue;
+        }
 
         try {
           const rawResponse = await callOllama(url, model, prompt, timeoutMs);
@@ -849,6 +1191,10 @@ export async function runSemanticChecks(
           }
 
           const result = normalizeSemanticResult(parsedJson, threshold);
+          
+          // Store in cache
+          setCachedResult(cacheKey, result);
+
           const finding = makeSemanticFinding(
             looseRule,
             check,
@@ -856,6 +1202,7 @@ export async function runSemanticChecks(
             result,
             threshold,
             model,
+            retrievedChunks,
           );
 
           if (finding) {
@@ -925,4 +1272,7 @@ export function preflight(...args: unknown[]): boolean {
 
   return false;
 }
+
+// Export cache utilities for testing
+export { generateCacheKey };
 // --- end compatibility exports ---
