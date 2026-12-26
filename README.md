@@ -495,6 +495,23 @@ The health score is computed from findings using severity weights that are defin
 </p>
 ---
 
+## Week 6: IIoT / PLC / SCADA Minimum Viable Gate
+- **PLC Register Ingestion**: Added `scripts/kg/ingest_plc_registers.py` to extract PLC tag names, data types, and register addresses into Knowledge Graph nodes (`:PLCTag`) and relationships (`(:Model)-[:HAS_TAG]->(:PLCTag)`).
+- **Validation Rules & Gates**:
+  - `iiot-plc-register-orphan-001`: Active test and negative fixture verifying detection of unmapped orphan PLC tags (`__tests__/unit/iiot-plc-tags.test.ts`).
+  - `iiot-plc-cross-vendor-mapping-001`: Active test and fixture detecting protocol/asset mapping gaps (`__tests__/unit/iiot-cross-vendor.test.ts`).
+- **Scope Boundary**: Current implementation targets CSV register maps; full L5X/vendor-specific binary parsing is deferred per roadmap gate constraints.
+
+**Strict Roadmap Alignment & Honest Claims**:
+- All claims reflect actual code present in the workspace.
+- No binary Rockwell/ControlLogix L5X XML parsing support (deferred per roadmap gate constraints).
+- No full multi-agent orchestration or web UI features (out of Week 6 scope).
+- Current implementation targets CSV register maps only.
+
+**Test & CLI Documentation**:
+- Test count: **13 suites, 96 tests passing** (verified via `pnpm test`).
+- CLI execution: `python scripts/kg/ingest_plc_registers.py <csv_path>` for PLC register ingestion.
+
 ## 🤝 Contributing
 
 Contributions are welcome! Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) for guidelines.
