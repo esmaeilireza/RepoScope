@@ -1,0 +1,3 @@
+﻿TagName,VendorProtocol,RegisterAddress,MappedAsset
+Modbus_Temp_01,ModbusTCP,40001,Asset_Boiler_A
+Siemens_Flow_02,S7Comm,DB1.DBD20,Unmapped_Asset_X
