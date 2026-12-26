@@ -29,11 +29,11 @@ claims:
       min_count: 11
 
   - id: claim-total-rule-count-001
-    description: "Total YAML rules across all non-underscore profiles equals 43."
+    description: "Total YAML rules across all non-underscore profiles equals 44."
     implementation: docs/specs/
     verification:
       type: total_yaml_rule_count
-      expected_count: 43
+      expected_count: 44
 
   - id: claim-checklists-001
     description: "All five domain checklist markdown files exist under docs/checklists/."
