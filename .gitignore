@@ -259,3 +259,8 @@ scripts/neo4j.bat
 .context-mem/
 .context-mem.json
 .mcp.json
+
+# Temporary local artifacts
+walkthrogh.docx
+docs/context/
+tools/
