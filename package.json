@@ -40,7 +40,8 @@
     "check:spec-parity": "tsx scripts/check-spec-parity.ts",
     "check:spec-parity:cli": "tsx scripts/check-spec-parity.ts --repo __tests__/broken-dbt --profile dataops",
     "readme:status": "python scripts/readme_status.py",
-    "readme:check": "python scripts/readme_status.py --check"
+    "readme:check": "python scripts/readme_status.py --check",
+    "prepare": "husky"
   },
   "dependencies": {
     "@cyclonedx/cyclonedx-library": "^10.2.0",
@@ -58,13 +59,21 @@
     "autoprefixer": "^10.4.19",
     "eslint": "^9.0.0",
     "eslint-config-next": "16.4.1",
+    "husky": "^9.1.7",
     "jest": "^29.7.0",
     "js-yaml": "^4.1.0",
+    "lint-staged": "^17.7.1",
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.4",
     "ts-jest": "^29.2.5",
     "tsx": "^4.20.0",
     "typescript": "^5"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "eslint --fix",
+      "tsc --noEmit"
+    ]
   },
   "jest": {
     "preset": "ts-jest",
@@ -103,5 +112,11 @@
       "zod": "^4.6.6",
       "cross-spawn": "^7.1.1"
     }
+  },
+  "lint_staged": {
+    "*.{ts,tsx}": [
+      "eslint --fix",
+      "tsc --noEmit"
+    ]
   }
 }
