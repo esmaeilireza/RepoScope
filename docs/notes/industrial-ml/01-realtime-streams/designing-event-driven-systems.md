@@ -1,5 +1,5 @@
 1. Source Identity
-Title: Designing Event Driven Systems
+Title: designing event-driven systems
 
 # Designing Event-Driven Systems — RepoScope Knowledge Note
 

@@ -1,5 +1,5 @@
 1. Source Identity
-Title: Hands On Industrial Iot
+Title: Hands-On Industrial Internet of Things, Second Edition
 
 # Hands-On Industrial Internet of Things, Second Edition — RepoScope Knowledge Note
 

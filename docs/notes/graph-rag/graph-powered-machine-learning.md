@@ -1,5 +1,5 @@
 1. Source Identity
-Title: Graph Powered Machine Learning
+Title: graph-powered machine learning
 
 # Graph-Powered Machine Learning — RepoScope Knowledge Note
 

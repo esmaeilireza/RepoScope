@@ -1,5 +1,5 @@
 1. Source Identity
-Title: Machine Learning For Time Series With Python
+Title: machine learning for time-series with python
 
 # Machine Learning for Time-Series with Python — RepoScope Knowledge Note
 

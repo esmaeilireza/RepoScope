@@ -1,5 +1,5 @@
 1. Source Identity
-Title: Hands On Ai For Iot
+Title: Hands-On Artificial Intelligence for IoT, Second Edition
 
 # Hands-On Artificial Intelligence for IoT, Second Edition — RepoScope Knowledge Note
 
