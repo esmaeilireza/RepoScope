@@ -15,7 +15,6 @@
 // level — Next.js will try to bundle them into the client. All Node builtins
 // load via dynamic `import()` inside function bodies, and a `typeof window`
 // guard refuses calls from a browser context.
-
 import { matchesGlob } from "../utils";
 import type { Finding, RuleSpec } from "../types";
 
@@ -73,7 +72,6 @@ const TIMEOUT_MS = 10_000;
 
 /**
  * Map a rule severity to a scoring weight.
- *
  * Mirrors the convention used elsewhere in the audit pipeline: critical
  * findings carry the largest weight, errors next, warnings and info
  * contribute nominally. Unknown severities fall back to `1` so a rule
@@ -192,7 +190,6 @@ function handleExecError(
       skipReason: "timeout",
     };
   }
-
   if (e.stdout) {
     const text = typeof e.stdout === "string" ? e.stdout : e.stdout.toString("utf8");
     try {
@@ -207,7 +204,6 @@ function handleExecError(
       // fall through to malformed
     }
   }
-
   return {
     file: filePath,
     hits: [],
@@ -293,7 +289,7 @@ export function formatStructuralDetail(hit: StructuralHit): string {
     const right = hit.right_table || "?";
     return `natural-key join on ${hit.column} (${left} → ${right})`;
   }
-  const snippet = hit.snippet ? ` — ${hit.snippet}` : "";
+  const snippet = hit.snippet ? `— ${hit.snippet}` : "";
   return `any at line ${hit.line}:${hit.column}${snippet}`;
 }
 
@@ -388,7 +384,6 @@ function buildStructuralFinding(
 
   // --- PATCH START: Flatten metadata for Option C recognition ---
   const parserName = parser === "sql" ? "sqlglot" : "typescript-eslint";
-
   const metadata: Record<string, unknown> = {
     layer: "structural",
     parser: parserName,
@@ -413,6 +408,33 @@ function buildStructuralFinding(
     metadata.columnPosition = hit.column;
     metadata.context = hit.snippet;
   }
+
+  // --- US3 (T039–T041): ast_ref reference to the AST node that produced
+  // this finding. kind/file/line per the data-model contract; column and
+  // table only when the hit carries them. file is always repo-relative
+  // with forward slashes, line is a positive integer or null.
+  const astKind: "Join" | "Model" =
+    hit.kind === "natural_key_join" ? "Join" : "Model";
+  const rawLine =
+    typeof hit.line === "number" && Number.isInteger(hit.line) && hit.line > 0
+      ? hit.line
+      : null;
+  const astRef: {
+    kind: "Join" | "Model";
+    file: string;
+    line: number | null;
+    column?: string;
+    table?: string;
+  } = {
+    kind: astKind,
+    file: filePath.replace(/\\/g, "/"),
+    line: rawLine,
+  };
+  if (hit.kind === "natural_key_join") {
+    astRef.column = hit.column;
+    if (hit.left_table) astRef.table = hit.left_table;
+  }
+  metadata.ast_ref = astRef;
 
   (finding as any).metadata = metadata;
   // --- PATCH END ---
@@ -447,7 +469,6 @@ function buildParseErrorFinding(
 
   // --- PATCH START: Flatten metadata for Option C recognition ---
   const parserName = parser === "sql" ? "sqlglot" : "typescript-eslint";
-
   (finding as any).metadata = {
     layer: "structural",
     parser: parserName,
@@ -476,39 +497,30 @@ export async function runStructuralChecks(
 
   for (const rule of rules) {
     if (checksRun >= maxChecks) break;
-
     const checks: Array<any> = ((rule as any).checks ?? []) as Array<any>;
     for (const check of checks) {
       if (checksRun >= maxChecks) break;
       if (check?.type !== "structural_ast") continue;
-
       const fileGlob: string | undefined = check.file_glob ?? check.path_glob;
       if (!fileGlob) continue;
-
       const parser = parserForExtension(fileGlob);
       if (!parser) continue;
-
       const matchingFiles = matchingFilesForGlob(fileGlob, fileContents, parser);
-
       for (const filePath of matchingFiles) {
         if (checksRun >= maxChecks) break;
         checksRun += 1;
-
         const result = await runStructuralParser(filePath, parser, repoRoot);
-
         if (result.skipped) {
           // parser_missing / file_missing / timeout / malformed_json:
           // structural is best-effort per the orchestrator's contract,
           // so skip silently rather than emit a bogus finding.
           continue;
         }
-
         if (result.error) {
           findings.push(
             buildParseErrorFinding(rule, filePath, result.error, parser),
           );
         }
-
         for (const hit of result.hits) {
           findings.push(buildStructuralFinding(rule, filePath, hit, parser));
         }
