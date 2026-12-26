@@ -42,9 +42,9 @@ Generated from `public/knowledge/specs.json`. Do not edit this block by hand.
 | General (WebApp baseline) | 14 | 0 | 0 | 14 |
 | DataOps | 11 | 0 | 0 | 11 |
 | IIoT | 8 | 3 | 0 | 11 |
-| WebApp | 2 | 3 | 0 | 5 |
+| WebApp | 3 | 3 | 0 | 6 |
 | Cross-Domain | 2 | 0 | 0 | 2 |
-| **Total** | **37** | **6** | **0** | **43** |
+| **Total** | **38** | **6** | **0** | **44** |
 
 <!-- README_STATUS_END -->
 
