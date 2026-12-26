@@ -1,0 +1,3 @@
+﻿TagName,DataType,RegisterAddress,Description
+Pump_Speed,INT,40001,Main feed water pump speed
+Unmapped_Valve,REAL,40005,Orphan valve without model mapping
