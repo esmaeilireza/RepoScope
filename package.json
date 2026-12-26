@@ -85,7 +85,6 @@
     },
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/tests/fixtures/",
       "/__tests__/fixtures/",
       "/__tests__/ambiguous-dbt/",
       "/__tests__/broken-iiot/",
@@ -101,7 +100,8 @@
     "overrides": {
       "braces": ">=3.0.3",
       "js-yaml": "^4.1.0",
-      "zod": "^4.6.6"
+      "zod": "^4.6.6",
+      "cross-spawn": "^7.1.1"
     }
   }
 }

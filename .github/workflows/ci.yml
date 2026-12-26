@@ -17,7 +17,6 @@ jobs:
     name: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-
     steps:
       - uses: actions/checkout@v4
 
@@ -30,7 +29,8 @@ jobs:
           node-version: 20
           cache: pnpm
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
@@ -45,6 +45,14 @@ jobs:
 
       - name: Lint (eslint .)
         run: pnpm lint
+
+      # --- PATCH: sqlglot must be importable before jest runs, because
+      # the structural-parser tests shell out to scripts/kg/parse_sql_ast.py.
+      # Python 3.12 itself is already provisioned by "Set up Python" above. ---
+      - name: Install Python dependencies for SQL AST parser
+        run: |
+          python -m pip install --upgrade pip
+          pip install sqlglot
 
       - name: Unit tests (jest)
         run: pnpm test
