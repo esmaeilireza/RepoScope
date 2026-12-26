@@ -6,3 +6,8 @@ CRITICAL CONSTRAINTS FOR ALL OPERATIONS:
 3. Always treat `roadmap.md` as the absolute source of truth for scope. Do not skip ahead to future weeks.
 4. Any modifications must target EXISTING files (like scripts/check-spec-parity.ts and YAML emitters). Do NOT invent new file structures if an existing one can be modified.
 5. Absolutely do not touch files outside this project root.
+
+Context:
+- docs/context/roadmap.md is the only normative spec.
+- docs/context/README.md lists the rest.
+- Load session logs only via targeted search, never wholesale.

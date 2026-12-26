@@ -148,6 +148,7 @@ function routeRepo(repoPath: string): { profiles: string[]; evidence: Record<str
   try {
     const raw = execFileSync("python", ["scripts/route_repo.py", repoPath], {
       encoding: "utf-8",
+      timeout: 10_000,
     });
     return JSON.parse(raw);
   } catch {
@@ -161,6 +162,7 @@ function runIndustrialMlFilter(
   try {
     const raw = execFileSync("python", ["scripts/industrial_ml_filter.py", repoPath], {
       encoding: "utf-8",
+      timeout: 10_000,
     });
     return JSON.parse(raw);
   } catch {
@@ -175,6 +177,7 @@ function groundRule(ruleId: string): Array<{ rule: string; concept: string; book
   try {
     const raw = execFileSync("python", ["scripts/kg/ground.py", ruleId], {
       encoding: "utf-8",
+      timeout: 10_000,
     });
     result = JSON.parse(raw);
   } catch {
